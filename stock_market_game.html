@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pocket Market — Stock Market Mini Game</title>
+  <style>
+    :root{ --bg:#0f1724; --panel:#0b1220; --muted:#94a3b8; --accent:#00c853; --danger:#ff4666; --card:#0b1220; }
+    *{box-sizing:border-box;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial;}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#061026 0%, #071529 100%);color:#e6eef8}
+    .app{max-width:960px;margin:18px auto;padding:16px}
+
+    header{display:flex;align-items:center;gap:12px}
+    header h1{font-size:20px;margin:0}
+
+    .top-row{display:flex;gap:12px;flex-wrap:wrap}
+    .panel{background:rgba(255,255,255,0.04);padding:12px;border-radius:14px;flex:1;min-width:240px}
+
+    /* Cash-app-like page button */
+    .cash-cta{background:linear-gradient(90deg,var(--accent),#00e676);color:#07201a;padding:10px 14px;border-radius:12px;font-weight:700;text-align:center}
+    .cash-cta:active{transform:translateY(1px)}
+
+    /* Chart */
+    .chart-wrap{background:linear-gradient(180deg,rgba(0,0,0,0.14),rgba(255,255,255,0.02));padding:10px;border-radius:10px}
+    canvas{width:100%;height:200px;background:linear-gradient(180deg,rgba(255,255,255,0.01),rgba(255,255,255,0));border-radius:8px}
+
+    /* Controls */
+    .controls{display:flex;gap:8px;margin-top:10px}
+    select,input[type=range]{width:100%}
+    button{background:rgba(255,255,255,0.06);border:0;padding:10px 12px;border-radius:10px;color:inherit;font-weight:700}
+    button.buy{background:linear-gradient(180deg,#0ea5a2,#00c853);color:#052017}
+    button.sell{background:linear-gradient(180deg,#ff6b6b,#ff4666);}
+
+    /* Right column */
+    .right-col{display:flex;flex-direction:column;gap:12px}
+    .balance{font-size:22px;font-weight:800;color:var(--accent)}
+    .mini{font-size:13px;color:var(--muted)}
+
+    /* Cash-like page overlay */
+    .cash-overlay{position:fixed;inset:12px;border-radius:14px;background:linear-gradient(180deg,#00c853,#00e676);box-shadow:0 10px 40px rgba(2,6,23,0.6);display:none;z-index:40;padding:18px}
+    .cash-overlay .header{display:flex;justify-content:space-between;align-items:center}
+    .cash-balance{font-size:32px;font-weight:800;color:#042018}
+    .close-btn{background:rgba(255,255,255,0.18);border:0;padding:8px 10px;border-radius:10px}
+    .transactions{margin-top:14px;background:rgba(255,255,255,0.06);padding:8px;border-radius:8px;max-height:260px;overflow:auto}
+    .tx{padding:8px;border-bottom:1px solid rgba(255,255,255,0.02);display:flex;justify-content:space-between}
+
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+
+    /* small screens */
+    @media (max-width:720px){.top-row{flex-direction:column}.right-col{flex-direction:row;flex-wrap:wrap}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Pocket Market — Mini Stock Game</h1>
+      <div class="mini">Simulated live market, buy & sell, view your balance in a Cash-like page.</div>
+    </header>
+
+    <div class="top-row">
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div class="mini">Market</div>
+            <select id="marketSelect">
+              <option value="nyse">NYSE</option>
+              <option value="nasdaq">NASDAQ</option>
+              <option value="crypto">Crypto</option>
+            </select>
+          </div>
+          <div style="width:36%">
+            <div class="mini">Stock</div>
+            <select id="stockSelect"></select>
+          </div>
+        </div>
+
+        <div class="chart-wrap" style="margin-top:12px">
+          <canvas id="chart" width="900" height="300"></canvas>
+          <div class="controls">
+            <button id="buyBtn" class="buy">BUY 1</button>
+            <button id="sellBtn" class="sell">SELL 1</button>
+            <div style="flex:1">
+              <div class="mini">Speed</div>
+              <input id="speed" type="range" min="50" max="1200" value="300">
+            </div>
+            <button id="cashBtn" class="cash-cta">Open Wallet</button>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;margin-top:10px">
+          <div>
+            <div class="mini">Current price</div>
+            <div id="price" style="font-weight:800;font-size:18px">$0.00</div>
+          </div>
+          <div>
+            <div class="mini">Trend</div>
+            <div id="trend" style="font-weight:700">—</div>
+          </div>
+          <div>
+            <div class="mini">Owned</div>
+            <div id="owned">0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="right-col" style="width:320px">
+        <div class="panel">
+          <div class="mini">Wallet</div>
+          <div class="balance" id="balance">$10,000.00</div>
+          <div class="mini">Available cash to trade. Profits/losses are realized on SELL.</div>
+        </div>
+
+        <div class="panel">
+          <div class="mini">Portfolio</div>
+          <div id="portfolioList" style="margin-top:8px"></div>
+        </div>
+      </div>
+    </div>
+
+    <footer>Tip: try buying low and selling high. Stocks have different volatility per market.</footer>
+  </div>
+
+  <!-- Cash-like overlay -->
+  <div id="cashOverlay" class="cash-overlay">
+    <div class="header">
+      <div>
+        <div style="font-size:12px;color:#042018">Pocket Wallet</div>
+        <div class="cash-balance" id="cashOverlayBalance">$10,000.00</div>
+      </div>
+      <div>
+        <button id="closeCash" class="close-btn">Close</button>
+      </div>
+    </div>
+    <div class="mini" style="margin-top:8px;color:#042018">Transactions</div>
+    <div id="transactions" class="transactions"></div>
+  </div>
+
+  <script>
+    // --- Simulated stocks data ---
+    const MARKETS = {
+      nyse: [{symbol:'ACME',name:'Acme Corp',base:120,vol:0.6},{symbol:'BLU',name:'BlueTech',base:45,vol:1.2},{symbol:'OLD',name:'OldBank',base:70,vol:0.4}],
+      nasdaq: [{symbol:'ZTLA',name:'Zetla',base:230,vol:1.8},{symbol:'FLO',name:'Flowly',base:65,vol:0.9},{symbol:'NOVA',name:'NovaBio',base:140,vol:2.2}],
+      crypto: [{symbol:'BTCX',name:'BitX',base:35000,vol:8},{symbol:'ETHX',name:'EtherX',base:2200,vol:6},{symbol:'DOGE',name:'DogePlay',base:0.27,vol:18}]
+    };
+
+    // Game state
+    let balance = 10000;
+    let holdings = {}; // { 'ACME': {qty:2, avg:120} }
+    let transactions = [];
+
+    const priceEl = document.getElementById('price');
+    const balanceEl = document.getElementById('balance');
+    const ownedEl = document.getElementById('owned');
+    const portfolioList = document.getElementById('portfolioList');
+    const stockSelect = document.getElementById('stockSelect');
+    const marketSelect = document.getElementById('marketSelect');
+    const buyBtn = document.getElementById('buyBtn');
+    const sellBtn = document.getElementById('sellBtn');
+    const speedEl = document.getElementById('speed');
+    const trendEl = document.getElementById('trend');
+    const cashBtn = document.getElementById('cashBtn');
+    const cashOverlay = document.getElementById('cashOverlay');
+    const closeCash = document.getElementById('closeCash');
+    const transactionsEl = document.getElementById('transactions');
+    const cashOverlayBalance = document.getElementById('cashOverlayBalance');
+
+    // Chart setup
+    const canvas = document.getElementById('chart');
+    const ctx = canvas.getContext('2d');
+    let width = canvas.width = 900;
+    let height = canvas.height = 300;
+
+    function setMarketOptions(){
+      const m = marketSelect.value;
+      stockSelect.innerHTML = '';
+      MARKETS[m].forEach(s=>{
+        const opt = document.createElement('option'); opt.value = s.symbol; opt.textContent = s.symbol + ' — ' + s.name; stockSelect.appendChild(opt);
+      });
+      resetPriceStream();
+    }
+    marketSelect.addEventListener('change', setMarketOptions);
+
+    // price stream and history
+    let history = [];
+    let currentPrice = 100;
+    let tickTimer = null;
+
+    function pickStockObj(){
+      const m = marketSelect.value; return MARKETS[m].find(s=>s.symbol===stockSelect.value);
+    }
+
+    function resetPriceStream(){
+      const stock = pickStockObj();
+      if(!stock) return;
+      // seed price near base
+      currentPrice = stock.base * (0.9 + Math.random()*0.2);
+      history = Array.from({length:120},(_,i)=>currentPrice * (1 + (Math.random()-0.5)*0.02));
+      drawChart();
+      updateUi();
+    }
+
+    function startTicker(){
+      if(tickTimer) clearInterval(tickTimer);
+      tickTimer = setInterval(()=>{
+        tick();
+      }, Number(speedEl.value));
+    }
+
+    function tick(){
+      const stock = pickStockObj(); if(!stock) return;
+      // random walk with market-specific volatility
+      const vol = stock.vol; // larger -> more swings (not % but scaled)
+      const rnd = (Math.random()-0.5) * vol/100; // small per-tick
+      const news = (Math.random()<0.02) ? (Math.random()-0.5)*0.07 : 0; // rare jump
+      currentPrice = Math.max(0.001, currentPrice * (1 + rnd + news));
+      history.push(currentPrice);
+      if(history.length>width/3) history.shift();
+      drawChart();
+      updateUi();
+    }
+
+    function drawChart(){
+      // clear
+      ctx.clearRect(0,0,width,height);
+      // background grid
+      ctx.fillStyle = 'rgba(255,255,255,0.02)';
+      ctx.fillRect(0,0,width,height);
+      // compute min/max
+      const min = Math.min(...history);
+      const max = Math.max(...history);
+      // draw axis ticks
+      ctx.strokeStyle = 'rgba(255,255,255,0.03)'; ctx.lineWidth=1;
+      for(let i=0;i<4;i++){
+        const y = (height/4)*i; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(width,y); ctx.stroke();
+      }
+      // draw line
+      ctx.beginPath();
+      for(let i=0;i<history.length;i++){
+        const x = (i/(history.length-1 || 1))*(width-20)+10;
+        const v = history[i];
+        const y = height - 10 - ((v-min)/(max-min || 1))*(height-20);
+        if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+      ctx.strokeStyle = '#00ff8a'; ctx.lineWidth = 2.6; ctx.stroke();
+      // draw latest dot
+      const lastX = (history.length-1)/(history.length-1 || 1)*(width-20)+10;
+      const lastY = height - 10 - ((history[history.length-1]-min)/(max-min || 1))*(height-20);
+      ctx.beginPath(); ctx.arc(lastX,lastY,4,0,Math.PI*2); ctx.fillStyle='#00ff8a'; ctx.fill();
+    }
+
+    function updateUi(){
+      priceEl.textContent = formatMoney(currentPrice);
+      balanceEl.textContent = formatMoney(balance);
+      cashOverlayBalance.textContent = formatMoney(balance);
+      const stock = pickStockObj();
+      if(stock){
+        const prev = history[history.length-2]||currentPrice;
+        const diff = currentPrice - prev;
+        trendEl.textContent = (diff>0?'+':'')+diff.toFixed(2);
+        trendEl.style.color = diff>0? '#9ef7c9':'#ffb3be';
+      }
+      const ownedQty = holdings[stockSelect.value]?.qty || 0;
+      ownedEl.textContent = ownedQty;
+      // portfolio list
+      portfolioList.innerHTML = '';
+      for(const k in holdings){
+        const h = holdings[k];
+        const el = document.createElement('div'); el.style.padding='6px 0';
+        el.innerHTML = `<div style='display:flex;justify-content:space-between'><div>${k} <span style='color:var(--muted);font-size:13px'>@${formatMoney(h.avg)}</span></div><div>${h.qty} sh</div></div>`;
+        portfolioList.appendChild(el);
+      }
+      // txs
+      transactionsEl.innerHTML = '';
+      transactions.slice().reverse().forEach(t=>{
+        const d = document.createElement('div'); d.className='tx'; d.innerHTML = `<div>${t.type} ${t.symbol} x${t.qty}</div><div>${formatMoney(t.amount)}</div>`; transactionsEl.appendChild(d);
+      });
+    }
+
+    function formatMoney(x){
+      const abs = Math.abs(x);
+      if(abs>=1000 && abs<1e6) return '$'+(Math.round(x*100)/100).toLocaleString();
+      if(abs>=1e6) return '$'+(Math.round(x*100)/100).toLocaleString();
+      // show small decimals for tiny prices
+      if(abs<1) return '$'+x.toFixed(4);
+      return '$'+x.toFixed(2);
+    }
+
+    // Buy / Sell
+    buyBtn.addEventListener('click', ()=>{
+      const symbol = stockSelect.value; const price = currentPrice; const cost = price*1; // 1 share
+      if(cost > balance){ alert('Not enough cash to buy 1 share.'); return; }
+      balance -= cost; if(!holdings[symbol]) holdings[symbol] = {qty:0, avg:0};
+      const h = holdings[symbol];
+      // update average price
+      h.avg = ((h.avg*h.qty) + price) / (h.qty + 1);
+      h.qty += 1;
+      transactions.push({type:'BUY',symbol,qty:1,amount:-cost,time:Date.now()});
+      updateUi();
+    });
+
+    sellBtn.addEventListener('click', ()=>{
+      const symbol = stockSelect.value; const h = holdings[symbol]; if(!h || h.qty<=0){ alert('You have no shares to sell.'); return; }
+      const price = currentPrice; const gain = price*1;
+      h.qty -= 1; if(h.qty===0) delete holdings[symbol];
+      balance += gain; transactions.push({type:'SELL',symbol,qty:1,amount:gain,time:Date.now()});
+      updateUi();
+    });
+
+    // cash overlay
+    cashBtn.addEventListener('click', ()=>{ cashOverlay.style.display='block'; });
+    closeCash.addEventListener('click', ()=>{ cashOverlay.style.display='none'; });
+
+    // stock change
+    stockSelect.addEventListener('change', resetPriceStream);
+    speedEl.addEventListener('input', startTicker);
+
+    // initial
+    setMarketOptions(); startTicker();
+
+    // responsive canvas sizing (keeps internal width fixed for drawing accuracy)
+    window.addEventListener('resize', ()=>{
+      // keep canvas physical pixels stable: do nothing — canvas has fixed drawing area
+    });
+
+    // Allow quick keyboard / touch actions: tap buy/sell with two-finger? simple buttons suffice on mobile.
+
+    // Save/Load (simple localStorage)
+    function saveState(){
+      localStorage.setItem('pocket_state', JSON.stringify({balance,holdings,transactions}));
+    }
+    function loadState(){
+      try{
+        const j = JSON.parse(localStorage.getItem('pocket_state')||'null'); if(j){ balance=j.balance; holdings=j.holdings||{}; transactions=j.transactions||[]; }
+      }catch(e){}
+    }
+    window.addEventListener('beforeunload', saveState);
+    loadState(); updateUi();
+
+    // Utility: let the user get a quick win if they click BUY exactly when the price top visible (for fun)
+    // This is left as an emergent gameplay — try to time your clicks when the green dot is at a local high!
+
+  </script>
+</body>
+</html>
